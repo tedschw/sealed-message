@@ -8,6 +8,8 @@ A zero-knowledge proof is a way to show that a statement is true without reveali
 
 A working local-browser demonstration with Alice (sender), a The Messaging Application (verifying relay), and Joe (recipient). Alice's click authorizes a real zero-knowledge proof about the encrypted message and the agreed dictionary. The The Messaging Application verifies the evidence without receiving the plaintext or message decryption key. A valid proof of a dictionary match contradicts Alice's no-match assertion and blocks delivery. Joe independently verifies accepted evidence and decrypts the same ciphertext.
 
+![Sealed Message demonstration showing Alice composing a private message, the Messaging Application verifying policy compliance, and Joe receiving and decrypting the accepted message.](public/docs/sealed-message-demo.png)
+
 ## Application process flow
 
 The session first establishes a secret encryption key shared by Alice and Joe. Each message then requires a fresh challenge and a proof that binds the dictionary result to the exact encrypted message.
