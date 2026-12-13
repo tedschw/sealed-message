@@ -4,6 +4,8 @@ Sealed Message demonstrates how a messaging service can enforce a list of disall
 
 In the demo, Alice writes a message for Joe and confirms that it follows the service's rules. Her confirmation alone does not allow delivery. If the proof confirms that no prohibited word is present, the encrypted message is passed to Joe, who can decrypt it. If a prohibited word is present, or the proof cannot be verified, delivery is blocked.
 
+A zero-knowledge proof is a way to show that a statement is true without revealing the private information used to check it. In this application, Alice's browser generates a proof of whether her message contains any word from the agreed dictionary, linking that result to the exact encrypted message she wants to send. The Messaging Application checks the proof without reading her message or receiving its secret key, and forwards the message to Joe only when the proof confirms that none of the prohibited words is present.
+
 A working local-browser demonstration with Alice (sender), a The Messaging Application (verifying relay), and Joe (recipient). Alice's click authorizes a real zero-knowledge proof about the encrypted message and the agreed dictionary. The The Messaging Application verifies the evidence without receiving the plaintext or message decryption key. A valid proof of a dictionary match contradicts Alice's no-match assertion and blocks delivery. Joe independently verifies accepted evidence and decrypts the same ciphertext.
 
 ## Application process flow
@@ -14,7 +16,7 @@ The session first establishes a secret encryption key shared by Alice and Joe. E
 
 [Open the full-size diagram](public/docs/application-flow.svg) · [Editable diagram source](docs/application-flow.mmd) · [Regeneration instructions](docs/README.md)
 
-The arrows represent communication between the three browser workers, routed by the page controller. The public key shown in Joe's panel is his ML-KEM public key; the message itself is decrypted with the **shared ChaCha20 session key** that Alice and Joe independently derive. Joe's private ML-KEM key recovers the shared secret used for that derivation.
+The arrows represent communication between the three browser workers, routed by the page controller. Joe's **Session keys** button shows his ML-KEM public key; the message itself is decrypted with the **shared ChaCha20 session key** that Alice and Joe independently derive. Joe's private ML-KEM key recovers the shared secret used for that derivation.
 
 The The Messaging Application worker learns the dictionary match bit, message length, ciphertext and public session metadata, without receiving the plaintext or secret keys. The page itself displays Alice's input and Joe's output: this is a single-browser role simulation. The dictionary check is literal, and the Groth16 proof and key commitment use classical security assumptions.
 
@@ -28,10 +30,12 @@ After installing dependencies with `npm ci`, build and start (or restart) the lo
 
 Run this from `sealed-message/`, then open <http://127.0.0.1:5173>. The script runs the preview in the background and prints the listening port to stdout; build output goes to stderr. It uses port `5173` by default. To choose another port, run `./bin/start 5174` or set `PORT=5174`. Server logs are written to `.cache/sealed-message/preview.log`.
 
-1. Generate a session. The application creates independent participant workers, exchanges an ML-KEM capsule and confirms the same key with Joe's signed acknowledgment.
-2. Choose the ordinary message, review consent and the linked dictionary, and select **Agree & prove**. The first proof loads approximately 59 MiB of public artifacts. A modern desktop browser took approximately 11 seconds to prove in development; results depend on the device.
-3. Choose **Policy match** and agree again. The benign example about bomb disposal training contains a literal dictionary entry, so the proof is valid and the relay blocks it. This deliberately demonstrates the distinction between word matching and intent.
-4. Test ciphertext alteration, a changed result, a substituted policy input, or replay. Altered evidence is re-signed with Alice's legitimate signing key so the proof and protocol checks are tested beyond signature verification.
+The desktop view places Alice's phone on the left and Joe's phone on the right, with the Messaging Application's verification view beneath them. Each phone identifies its owner; Alice's phone contains the message input. A large animated spinner between the phones and an activity bar appear while Alice's proof is being created; they show activity rather than an estimated percentage. The main workflow fits the desktop viewport; keys, receipts, tampering tests and detailed explanations open in dialogs. Narrow screens stack the participants vertically.
+
+1. Select **Start session**. The application creates independent participant workers, exchanges an ML-KEM capsule and confirms the same key with Joe's signed acknowledgment.
+2. In Alice's chat, choose **Allowed example**, select **Send**, review consent and the linked dictionary, and select **Agree & prove**. The first proof loads approximately 59 MiB of public artifacts. A modern desktop browser took approximately 11 seconds to prove in development; results depend on the device.
+3. Choose **Prohibited-word example** and agree again. The benign example about bomb disposal training contains a literal dictionary entry, so the proof is valid and the relay blocks it. This deliberately demonstrates the distinction between word matching and intent.
+4. Open **Test tampering** to test ciphertext alteration, a changed result, a substituted policy input, or replay. Altered evidence is re-signed with Alice's legitimate signing key so the proof and protocol checks are tested beyond signature verification.
 5. Inspect or download the public receipt: ciphertext, proof, public inputs, dictionary, signed key confirmation and verification outcome. It contains no plaintext, encryption key, witness, matching word, match count or location.
 
 ## Exact statement
