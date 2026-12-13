@@ -14,12 +14,12 @@ function checkSession(e) {
   assertPublicBinding(e,policy);
 }
 async function evaluate(e,audit=false) {
-  need('bob');const started=performance.now();
+  need('messaging-application');const started=performance.now();
   const result={accepted:false,proofValid:false,match:null,audit,checks:[],reason:''};
   try {
     checkSession(e);result.checks.push('Pinned session, recipient, policy, ciphertext inputs and ML-DSA signature');
     const issued=challenges.get(e.challenge.id);
-    if(!issued||canonical(issued.challenge)!==canonical(e.challenge))throw Error('Challenge was not issued by Bob');
+    if(!issued||canonical(issued.challenge)!==canonical(e.challenge))throw Error('Challenge was not issued by Messaging Application');
     if(!audit&&(issued.consumed||Date.now()>e.challenge.expiresAt))throw Error(issued.consumed?'Challenge replay rejected':'Challenge expired');
     if(!audit)issued.consumed=true;
     if(!await verifyProof(e))throw Error('Zero-knowledge proof is invalid for these public inputs');
@@ -31,7 +31,7 @@ async function evaluate(e,audit=false) {
   return result;
 }
 const handlers={
-  async init({as}) {role=as;if(!['alice','bob','joe'].includes(as))throw Error('Unknown role');return {role};},
+  async init({as}) {role=as;if(!['alice','messaging-application','joe'].includes(as))throw Error('Unknown role');return {role};},
   async identity() {
     need('joe');signing=ml_dsa65.keygen();kem=ml_kem768.keygen();
     return {joePublicKey:hex(kem.publicKey),joeSigningPublicKey:hex(signing.publicKey),recipientId:await hash(kem.publicKey)};
@@ -53,12 +53,12 @@ const handlers={
     session=transcript;ack={transcript,signature:sign(transcript,signing.secretKey)};return ack;
   },
   async pin({confirmation,words}) {
-    need('bob');policy=await buildPolicy(words);const t=confirmation.transcript;
+    need('messaging-application');policy=await buildPolicy(words);const t=confirmation.transcript;
     if(t.policyId!==policy.id||!checkSignature(t,confirmation.signature,t.joeSigningPublicKey)||t.recipientId!==await hash(unhex(t.joePublicKey)))throw Error('Joe key confirmation is invalid');
     session=t;ack=confirmation;challenges.clear();return {confirmed:true};
   },
   async challenge() {
-    need('bob');if(!session)throw Error('Session not established');
+    need('messaging-application');if(!session)throw Error('Session not established');
     const c={id:hex(random(16)),sessionId:session.sessionId,recipientId:session.recipientId,policyId:policy.id,keyCommitment:session.keyCommitment,nonce:hex(random(12)),expiresAt:Date.now()+300000};
     challenges.set(c.id,{challenge:c,consumed:false});return c;
   },

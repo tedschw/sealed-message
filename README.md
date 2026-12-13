@@ -1,6 +1,18 @@
 # Sealed Message
 
-A working local-browser demonstration of Ted's Alice–Bob–Joe protocol. Alice's click authorizes a real zero-knowledge proof about the encrypted message and the agreed dictionary. Bob verifies the evidence without receiving the plaintext or message decryption key. A valid proof of a dictionary match contradicts Alice's no-match assertion and blocks delivery. Joe independently verifies accepted evidence and decrypts the same ciphertext.
+A working local-browser demonstration with Alice (sender), a The Messaging Application (verifying relay), and Joe (recipient). Alice's click authorizes a real zero-knowledge proof about the encrypted message and the agreed dictionary. The The Messaging Application verifies the evidence without receiving the plaintext or message decryption key. A valid proof of a dictionary match contradicts Alice's no-match assertion and blocks delivery. Joe independently verifies accepted evidence and decrypts the same ciphertext.
+
+## Application process flow
+
+The session first establishes a secret encryption key shared by Alice and Joe. Each message then requires a fresh challenge and a proof that binds the dictionary result to the exact encrypted message.
+
+![Sequence diagram showing Alice, the Messaging Application, and Joe establishing keys, verifying the encrypted message, and delivering or blocking it.](public/docs/application-flow.svg)
+
+[Open the full-size diagram](public/docs/application-flow.svg) · [Editable diagram source](docs/application-flow.mmd) · [Regeneration instructions](docs/README.md)
+
+The arrows represent communication between the three browser workers, routed by the page controller. The public key shown in Joe's panel is his ML-KEM public key; the message itself is decrypted with the **shared ChaCha20 session key** that Alice and Joe independently derive. Joe's private ML-KEM key recovers the shared secret used for that derivation.
+
+The The Messaging Application worker learns the dictionary match bit, message length, ciphertext and public session metadata, without receiving the plaintext or secret keys. The page itself displays Alice's input and Joe's output: this is a single-browser role simulation. The dictionary check is literal, and the Groth16 proof and key commitment use classical security assumptions.
 
 ## Try it
 
@@ -16,7 +28,7 @@ The circuit proves knowledge of `key[8]` and `message[64]` such that:
 
 ```text
 Poseidon8(key words) = Joe's confirmed public key commitment
-ChaCha20(key, Bob's nonce, counter=1, padded message) = public ciphertext
+ChaCha20(key, The Messaging Application's nonce, counter=1, padded message) = public ciphertext
 message is supported ASCII; bytes after its public length are zero
 case-insensitive whole-token membership in the pinned dictionary = match
 ```
@@ -28,19 +40,19 @@ The Groth16 circuit has 121,891 constraints (Circom `--O1`), 325 public inputs, 
 ## Protocol and trust
 
 - Joe generates an ML-KEM-768 identity and an ML-DSA-65 signing identity. Alice encapsulates to Joe; HKDF-SHA-256 derives a 256-bit ChaCha20 key using a random salt and session domain.
-- Joe decapsulates, computes the same Poseidon commitment, and signs the complete session transcript including Alice's signing identity, recipient identity, capsule, policy digest and key commitment. Bob pins this acknowledgment. Real separate-device deployments also need authenticated identity distribution.
-- Bob issues a fresh random 96-bit ChaCha nonce and 128-bit challenge ID with a five-minute expiration. Alice refuses to encrypt twice under the same key/nonce. An edited or retried message requests a new challenge.
+- Joe decapsulates, computes the same Poseidon commitment, and signs the complete session transcript including Alice's signing identity, recipient identity, capsule, policy digest and key commitment. The Messaging Application pins this acknowledgment. Real separate-device deployments also need authenticated identity distribution.
+- The Messaging Application issues a fresh random 96-bit ChaCha nonce and 128-bit challenge ID with a five-minute expiration. Alice refuses to encrypt twice under the same key/nonce. An edited or retried message requests a new challenge.
 - Alice encrypts one 64-byte padded block with standard ChaCha20, counter 1, produces the proof, and signs the complete canonical envelope with ML-DSA-65. ChaCha20's ciphertext integrity is provided by this mandatory signed envelope; this is not an AEAD API.
-- Bob verifies the pinned session, signature, all public inputs, challenge and proof. Only `valid proof && match == 0 && fresh challenge` permits delivery. An invalid or missing proof establishes no affirmative keyword result.
+- The Messaging Application verifies the pinned session, signature, all public inputs, challenge and proof. Only `valid proof && match == 0 && fresh challenge` permits delivery. An invalid or missing proof establishes no affirmative keyword result.
 - Joe verifies the signature, binding and proof before decrypting. Historical tampering audits are explicitly non-delivering. Replay exercises the actual one-use transport decision.
 
-Bob's worker never receives plaintext or a secret key. The UI controller necessarily has Alice's input and displays Joe's output. All three workers share a single trusted application origin: **this is a participant simulation, not protection against a malicious application operator, browser extension or page script**. No relay backend, persistence, analytics or message upload is implemented. Session keys disappear when the page closes or a session is replaced.
+The Messaging Application's worker never receives plaintext or a secret key. The UI controller necessarily has Alice's input and displays Joe's output. All three workers share a single trusted application origin: **this is a participant simulation, not protection against a malicious application operator, browser extension or page script**. No relay backend, persistence, analytics or message upload is implemented. Session keys disappear when the page closes or a session is replaced.
 
 ## Boundaries
 
 - Messages: 1–64 printable ASCII bytes, plus TAB/LF/CR; alphanumeric tokens at most 16 characters.
 - Dictionary: 1–256 unique public alphanumeric entries, at most 16 characters each, normalized and sorted. Editing it replaces the session and produces a new policy digest.
-- Bob learns one match bit, actual message length, public dictionary, ciphertext and session metadata. Multiple independently authorized policies could reveal more; this demo authorizes one agreed policy per message. It does not implement unrestricted search.
+- The Messaging Application learns one match bit, actual message length, public dictionary, ciphertext and session metadata. Multiple independently authorized policies could reveal more; this demo authorizes one agreed policy per message. It does not implement unrestricted search.
 - Literal matching cannot prove that a message directs malicious action, that a sender intends deception, or that general communication is safe. Encoding, euphemisms, secret codes, hidden inner encryption, or colluding sender/recipient can bypass any inference about semantic content. The proof concerns only the defined decryption under the confirmed key.
 - **The complete system is not post-quantum secure.** ML-KEM and ML-DSA are PQ components, but Groth16/BN254 and the Poseidon commitment used here have classical security assumptions. A PQ proof backend requires a separate implementation and performance assessment.
 - The circuit and protocol are experimental and have not received an independent cryptographic audit. No proprietary EMPIC implementation, data or credentials are used.

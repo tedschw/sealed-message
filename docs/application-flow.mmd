@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant A as Alice (sender)
+    participant M as The Messaging Application (relay)
+    participant J as Joe (recipient)
+
+    Note over A,J: Session setup — establish keys and pin the public dictionary
+    J->>J: Generate ML-KEM-768 and ML-DSA-65 key pairs
+    J->>A: Publish encryption and signature-verification public keys
+    A->>A: Create signing identity and encapsulate to Joe's public key<br/>Derive a 256-bit ChaCha20 key using HKDF-SHA-256
+    A->>J: Public session transcript: capsule, salt, identities,<br/>policy digest and encryption-key commitment
+    J->>J: Decapsulate using Joe's private ML-KEM key<br/>Derive the same ChaCha20 key and check its commitment
+    J->>M: Sign and send the complete public session transcript
+    M->>M: Verify Joe's signature and pin recipient, policy and key commitment
+    Note over A,J: Alice and Joe retain the shared secret encryption key<br/>The Messaging Application receives only public setup material
+
+    Note over A,J: One message — authorize a check and create bound evidence
+    A->>A: Compose text and confirm conformance to site policy<br/>The confirmation authorizes a check. It does not prove compliance
+    A->>M: Request a challenge without sending the message text
+    M->>A: Fresh nonce and one-use challenge with expiry<br/>Bound to the session, recipient, key commitment and dictionary version
+    A->>A: Encrypt the message with ChaCha20<br/>Generate the dictionary proof and sign the envelope with ML-DSA-65
+    Note over A,M: The circuit computes the dictionary result, and the proof binds it<br/>to the ciphertext, nonce, message length, key commitment and dictionary
+    A->>M: Signed envelope: ciphertext, proof and public inputs<br/>No plaintext, private witness or decryption key
+    M->>M: Check the signature and all pinned public inputs<br/>Enforce challenge freshness and single use, and verify the proof
+
+    alt Valid evidence and no dictionary match
+        M->>J: Deliver the exact verified encrypted envelope
+        J->>J: Independently verify Alice's signature, public bindings and proof<br/>Decrypt with the shared ChaCha20 key and the envelope's nonce
+    else Valid proof shows a dictionary match
+        M-->>A: Block delivery — the proven result contradicts the assertion
+        Note over M,J: Joe does not receive the blocked message
+    else Missing or invalid evidence, expired challenge, or replay
+        M-->>A: Reject delivery — no valid authorization<br/>Rejection alone does not establish a dictionary violation
+    end
