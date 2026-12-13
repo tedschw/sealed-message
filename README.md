@@ -1,5 +1,9 @@
 # Sealed Message
 
+Sealed Message demonstrates how a messaging service can enforce a list of disallowed keywords while keeping messages private. Messages are encrypted, meaning their contents are scrambled. The service forwards a message only after checking proof that it contains none of the listed words. It can check this proof without reading the message itself.
+
+In the demo, Alice writes a message for Joe and confirms that it follows the service's rules. Her confirmation alone does not allow delivery. If the proof confirms that no prohibited word is present, the encrypted message is passed to Joe, who can decrypt it. If a prohibited word is present, or the proof cannot be verified, delivery is blocked.
+
 A working local-browser demonstration with Alice (sender), a The Messaging Application (verifying relay), and Joe (recipient). Alice's click authorizes a real zero-knowledge proof about the encrypted message and the agreed dictionary. The The Messaging Application verifies the evidence without receiving the plaintext or message decryption key. A valid proof of a dictionary match contradicts Alice's no-match assertion and blocks delivery. Joe independently verifies accepted evidence and decrypts the same ciphertext.
 
 ## Application process flow
@@ -15,6 +19,14 @@ The arrows represent communication between the three browser workers, routed by 
 The The Messaging Application worker learns the dictionary match bit, message length, ciphertext and public session metadata, without receiving the plaintext or secret keys. The page itself displays Alice's input and Joe's output: this is a single-browser role simulation. The dictionary check is literal, and the Groth16 proof and key commitment use classical security assumptions.
 
 ## Try it
+
+After installing dependencies with `npm ci`, build and start (or restart) the local application:
+
+```sh
+./bin/start
+```
+
+Run this from `sealed-message/`, then open <http://127.0.0.1:5173>. The script runs the preview in the background and prints the listening port to stdout; build output goes to stderr. It uses port `5173` by default. To choose another port, run `./bin/start 5174` or set `PORT=5174`. Server logs are written to `.cache/sealed-message/preview.log`.
 
 1. Generate a session. The application creates independent participant workers, exchanges an ML-KEM capsule and confirms the same key with Joe's signed acknowledgment.
 2. Choose the ordinary message, review consent and the linked dictionary, and select **Agree & prove**. The first proof loads approximately 59 MiB of public artifacts. A modern desktop browser took approximately 11 seconds to prove in development; results depend on the device.
@@ -59,7 +71,7 @@ The Messaging Application's worker never receives plaintext or a secret key. The
 
 ## Setup provenance and reproduction
 
-Requires Node 22+, npm, and a desktop browser supporting workers, WebAssembly and Web Crypto. Run `npm ci`, then `npm run build` and `npm run dev`. The checked-in public proof artifacts are sufficient to use the demo without generating new keys. Run `npm run circuit:compile`, then `npm test` for parser, binding and direct circuit witness tests. `node scripts/browser-test.mjs` tests a preview at `http://127.0.0.1:5173` with locally installed Chrome; set `DEMO_URL` to use another origin.
+Requires Node 22+, npm, and a desktop browser supporting workers, WebAssembly and Web Crypto. The `bin/start` helper uses Linux process information to restart the local server safely. Run `npm ci`, then `./bin/start` to build and serve the local demo. For live editing, `npm run dev` starts the Vite development server. The checked-in public proof artifacts are sufficient to use the demo without generating new keys. Run `npm run circuit:compile`, then `npm test` for parser, binding and direct circuit witness tests. `node scripts/browser-test.mjs` tests a preview at `http://127.0.0.1:5173` with locally installed Chrome; set `DEMO_URL` to use another origin.
 
 To compile and create a new circuit-specific proving/verification key:
 

@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { promises as fs, openSync, closeSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = await fs.realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+const cache = path.join(root, '.cache', 'sealed-message');
+const metadataFile = path.join(cache, 'preview.json');
+const logFile = path.join(cache, 'preview.log');
+const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
+const portText = process.argv[2] ?? process.env.PORT ?? '5173';
+const port = Number(portText);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// A process's kernel start time prevents a stale PID file from targeting a reused PID.
+async function identity(pid) {
+  try {
+    const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    if (fields[0] === 'Z') return null;
+    return { pid: Number(pid), started: fields[19], state: fields[0] };
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ESRCH') return null;
+    throw error;
+  }
+}
+
+async function isProjectPreview(processIdentity) {
+  if (!processIdentity) return false;
+  try {
+    const current = await identity(processIdentity.pid);
+    if (!current || current.started !== processIdentity.started) return false;
+    const cwd = await fs.realpath(`/proc/${current.pid}/cwd`);
+    const args = (await fs.readFile(`/proc/${current.pid}/cmdline`, 'utf8')).split('\0').filter(Boolean);
+    if (cwd !== root || args[2] !== 'preview') return false;
+    return await fs.realpath(path.resolve(cwd, args[1])) === await fs.realpath(vite);
+  } catch (error) {
+    if (['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code)) return false;
+    throw error;
+  }
+}
+
+async function portOwners() {
+  const sockets = new Set();
+  for (const table of ['tcp', 'tcp6']) {
+    const text = await fs.readFile(`/proc/net/${table}`, 'utf8');
+    for (const line of text.trim().split('\n').slice(1)) {
+      const fields = line.trim().split(/\s+/);
+      if (fields[3] === '0A' && parseInt(fields[1].split(':')[1], 16) === port) sockets.add(fields[9]);
+    }
+  }
+  if (!sockets.size) return [];
+  const owners = [];
+  const located = new Set();
+  for (const entry of await fs.readdir('/proc')) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      for (const fd of await fs.readdir(`/proc/${entry}/fd`)) {
+        let link;
+        try { link = await fs.readlink(`/proc/${entry}/fd/${fd}`); } catch { continue; }
+        const inode = /^socket:\[(\d+)\]$/.exec(link)?.[1];
+        if (sockets.has(inode)) {
+          located.add(inode);
+          const owner = await identity(entry);
+          if (owner && !owners.some(item => item.pid === owner.pid)) owners.push(owner);
+        }
+      }
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+    }
+  }
+  if (located.size !== sockets.size) throw new Error(`Port ${port} is occupied, but its owner cannot be verified. No process was stopped.`);
+  return owners;
+}
+
+async function stopPreview(target) {
+  if (!await isProjectPreview(target)) return;
+  // Recheck identity immediately before sending a signal.
+  const current = await identity(target.pid);
+  if (!current || current.started !== target.started) return;
+  try {
+    process.kill(target.pid, 'SIGTERM');
+    // A job-control stop suspends signal handling. Resume only to let it exit.
+    if (current.state === 'T' || current.state === 't') process.kill(target.pid, 'SIGCONT');
+  } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  const deadline = Date.now() + 6000;
+  while (Date.now() < deadline) {
+    const remaining = await identity(target.pid);
+    if (!remaining || remaining.started !== target.started) return;
+    await sleep(100);
+  }
+  // An unresponsive preview may need a forced stop. Reverify its identity first.
+  if (!await isProjectPreview(target)) return;
+  const remaining = await identity(target.pid);
+  if (!remaining || remaining.started !== target.started) return;
+  try { process.kill(target.pid, 'SIGKILL'); }
+  catch (error) { if (error.code !== 'ESRCH') throw error; }
+  const forcedDeadline = Date.now() + 2000;
+  while (Date.now() < forcedDeadline) {
+    const remaining = await identity(target.pid);
+    if (!remaining || remaining.started !== target.started) return;
+    await sleep(100);
+  }
+  throw new Error(`Previous preview (PID ${target.pid}) did not stop; no replacement was started.`);
+}
+
+function responds() {
+  return new Promise(resolve => {
+    const request = http.get({ hostname: '127.0.0.1', port, path: '/', timeout: 500 }, response => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(false));
+  });
+}
+
+async function main() {
+  if (process.argv.length > 3 || !/^\d+$/.test(portText) || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Usage: bin/start [port] (or set PORT); port must be an integer from 1 to 65535.');
+  }
+  await fs.access(vite).catch(() => { throw new Error('Vite is missing. Run npm ci in sealed-message first.'); });
+  // Build before touching any running server. Keep stdout available for the port.
+  await new Promise((resolve, reject) => {
+    const build = spawn('npm', ['run', 'build'], { cwd: root, stdio: ['ignore', 2, 2] });
+    build.once('error', reject);
+    build.once('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`Build failed (${signal ?? code}); the existing server was left running.`)));
+  });
+
+  // Verify every listener before stopping either it or our previously tracked server.
+  const owners = await portOwners();
+  for (const owner of owners) {
+    if (!await isProjectPreview(owner)) throw new Error(`Port ${port} belongs to another process (PID ${owner.pid}). No process was stopped; choose another port.`);
+  }
+  let previous;
+  try { previous = JSON.parse(await fs.readFile(metadataFile, 'utf8')); }
+  catch (error) { if (!(error instanceof SyntaxError) && error.code !== 'ENOENT') throw error; }
+  if (previous && await isProjectPreview(previous) && !owners.some(owner => owner.pid === previous.pid)) owners.push(previous);
+  for (const owner of owners) await stopPreview(owner);
+
+  await fs.mkdir(cache, { recursive: true, mode: 0o700 });
+  const log = openSync(logFile, 'a', 0o600);
+  let child;
+  try {
+    child = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+      cwd: root, detached: true, stdio: ['ignore', log, log],
+    });
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+  } finally { closeSync(log); }
+  child.unref();
+  const started = await identity(child.pid);
+  if (!started) throw new Error(`Preview exited immediately. See ${logFile}.`);
+  await fs.writeFile(metadataFile, `${JSON.stringify({ ...started, port })}\n`, { mode: 0o600 });
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (!await isProjectPreview(started)) break;
+    if (await responds()) {
+      const listeners = await portOwners();
+      if (listeners.some(owner => owner.pid === started.pid && owner.started === started.started)) {
+        console.log(port);
+        return;
+      }
+    }
+    await sleep(150);
+  }
+  await stopPreview(started);
+  await fs.unlink(metadataFile).catch(() => {});
+  throw new Error(`Preview did not become ready within 15 seconds. See ${logFile}.`);
+}
+
+main().catch(error => { console.error(`Start failed: ${error.message}`); process.exitCode = 1; });
