@@ -1,0 +1,70 @@
+# Dependencies, build output, caches, and test reports
+node_modules/
+build/
+dist/
+coverage/
+.vite/
+.cache/
+.nyc_output/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+
+# Generated source distribution; retain its packaging script
+/public/source.tar.*
+
+# Circuit intermediates, ceremony parameters, and private witnesses
+*.r1cs
+*.sym
+*.ptau
+*.wtns
+*.wtns.json
+witness*.json
+private-input*.json
+*.zkey
+
+# Public proving-key chunks are required to run the browser demo.
+# Keep public/proof's WASM, verification key, and manifest versionable too.
+!/public/proof/policy-*.zkey
+
+# Environment secrets; sanitized examples may be committed
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Private keys and local credential stores
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+private-key*
+private_key*
+secret-key*
+secret_key*
+id_rsa
+id_ecdsa
+id_ed25519
+.aws/
+.ssh/
+.netrc
+.npmrc
+
+# Unused Sites configuration, checkouts, and hosting caches
+.openai/
+.sites-*
+.wrangler/
+
+# Local OS/editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

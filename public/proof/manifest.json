@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "scheme": "Groth16 / BN254 (classical)",
+  "setup": "Public Hermez Powers of Tau 17 plus fresh local circuit-specific contribution. Demo setup; trust the local setup environment.",
+  "ptau": {
+    "source": "https://circom.info/powersOfTau28_hez_final_17.ptau",
+    "blake2b512": "6247a3433948b35fbfae414fa5a9355bfb45f56efa7ab4929e669264a0258976741dfbe3288bfb49828e5df02c2e633df38d2245e30162ae7e3bcca5b8b49345"
+  },
+  "compiler": "circom2 0.2.22 / Circom 2.2.2",
+  "circuitSha256": "5949d97ff3f2822ce8e0ff37df831c5c099d9bf021a94f9eadb1756dcf9ff462",
+  "wasm": {
+    "file": "policy.wasm",
+    "bytes": 3143161,
+    "sha256": "8f584dee1a6f7677a0e4f0ae46b087370922c8c24b122f1ab370b628d29d81bf"
+  },
+  "verificationKey": {
+    "file": "verification-key.json",
+    "bytes": 56219,
+    "sha256": "23d7c0544b3cec0ec872dd9673487ee8f80daa9b2b9aa6126251f803a8a28a0b"
+  },
+  "zkey": {
+    "bytes": 58045455,
+    "sha256": "715a4c250089378db0d15f39b16328f79d6c15ae6209a116ff0c4d8402fe5dfc",
+    "chunks": [
+      {
+        "file": "policy-0.zkey",
+        "bytes": 8388608,
+        "sha256": "7423d0f41c9a8b5a186ed710abb9b105fa74b65c932c62e1d357a691f8900080"
+      },
+      {
+        "file": "policy-1.zkey",
+        "bytes": 8388608,
+        "sha256": "723390b4311fe3546ba82fae97c51b1e271239e1b81dd3bb2fda444e6a0803e8"
+      },
+      {
+        "file": "policy-2.zkey",
+        "bytes": 8388608,
+        "sha256": "860f0bf2557dfdcb38d871171d4a6595300ede79a1636b186d52f43c9ed40ddb"
+      },
+      {
+        "file": "policy-3.zkey",
+        "bytes": 8388608,
+        "sha256": "8f84812364e437075d5f73f49344f6cccb515bd59d629723907d53eb7eeff0de"
+      },
+      {
+        "file": "policy-4.zkey",
+        "bytes": 8388608,
+        "sha256": "86a35109964f3166c50268177fa2c3a798a75ab66f8c6b72548f375d21c43062"
+      },
+      {
+        "file": "policy-5.zkey",
+        "bytes": 8388608,
+        "sha256": "99561d6b64d59be30c3f063429e978dad91e3195e636f996e6c21dfa3afce31a"
+      },
+      {
+        "file": "policy-6.zkey",
+        "bytes": 7713807,
+        "sha256": "be6023c97ac9ff3c6a9c47e8d068fa34a59a463731bf0ffd5f7f7efbabe6f7c5"
+      }
+    ]
+  }
+}
